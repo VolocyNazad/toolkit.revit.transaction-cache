@@ -733,32 +733,41 @@ public sealed class CachedElementCollector
     /// shared list every caller with an equivalent chain gets - see the type-level remarks about mutation.
     /// </summary>
     public IReadOnlyList<Element> ToElements() =>
-        _cache.GetOrCreate(BuildKey(nameof(ToElements)), () =>
-        {
-            var collector = new FilteredElementCollector(_document);
-            foreach (var step in _steps)
-            {
-                step(collector);
-            }
-
-            return (IReadOnlyList<Element>)collector.ToElements().ToList();
-        })!;
+        _cache.GetOrCreate<IReadOnlyList<Element>, CachedElementCollector>(
+            BuildKey(nameof(ToElements)), this, static collector => collector.CreateElements())!;
 
     /// <summary>
     /// Equivalent to <see cref="Autodesk.Revit.DB.FilteredElementCollector.ToElementIds()"/>. On a cache hit, returns the same
     /// shared list every caller with an equivalent chain gets - see the type-level remarks about mutation.
     /// </summary>
     public IReadOnlyList<ElementId> ToElementIds() =>
-        _cache.GetOrCreate(BuildKey(nameof(ToElementIds)), () =>
-        {
-            var collector = new FilteredElementCollector(_document);
-            foreach (var step in _steps)
-            {
-                step(collector);
-            }
+        _cache.GetOrCreate<IReadOnlyList<ElementId>, CachedElementCollector>(
+            BuildKey(nameof(ToElementIds)), this, static collector => collector.CreateElementIds())!;
 
-            return (IReadOnlyList<ElementId>)collector.ToElementIds().ToList();
-        })!;
+    private IReadOnlyList<Element> CreateElements()
+    {
+        var collector = CreateCollector();
+        var elements = collector.ToElements();
+        return elements as List<Element> ?? elements.ToList();
+    }
+
+    private IReadOnlyList<ElementId> CreateElementIds()
+    {
+        var collector = CreateCollector();
+        var elementIds = collector.ToElementIds();
+        return elementIds as List<ElementId> ?? elementIds.ToList();
+    }
+
+    private FilteredElementCollector CreateCollector()
+    {
+        var collector = new FilteredElementCollector(_document);
+        foreach (var step in _steps)
+        {
+            step(collector);
+        }
+
+        return collector;
+    }
 
     private CachedElementCollector With(
         string keyFragment,
