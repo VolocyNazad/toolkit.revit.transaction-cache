@@ -44,10 +44,7 @@ internal sealed class RevitTransactionMemoryCache(IRevitContext revitContext, IM
         if (memoryCache.TryGetValue(key, out object? cached))
             return (TItem?)cached;
 
-        return memoryCache.GetOrCreate(key, entry => {
-            ConfigureEntry(entry, refreshToken);
-            return factory();
-        });
+        return CreateEntry(key, factory, refreshToken);
     }
 
     /// <inheritdoc />
@@ -64,10 +61,7 @@ internal sealed class RevitTransactionMemoryCache(IRevitContext revitContext, IM
         if (memoryCache.TryGetValue(key, out object? cached))
             return (TItem?)cached;
 
-        return memoryCache.GetOrCreate(key, entry => {
-            ConfigureEntry(entry, refreshToken);
-            return factory(state);
-        });
+        return CreateEntry(key, state, factory, refreshToken);
     }
 
     /// <inheritdoc />
@@ -96,6 +90,27 @@ internal sealed class RevitTransactionMemoryCache(IRevitContext revitContext, IM
             ThrowIfDisposed();
             return _refreshCancellationTokenSource!.Token;
         }
+    }
+
+    /// <summary>
+    /// Creates and caches a missing entry. Kept separate from <see cref="GetOrCreate{TItem}"/> so the closure
+    /// that captures the refresh token and factory is only allocated on a cache miss, not before the hit check.
+    /// </summary>
+    private TItem? CreateEntry<TItem>(object key, Func<TItem> factory, CancellationToken refreshToken) {
+        using ICacheEntry entry = memoryCache.CreateEntry(key);
+        ConfigureEntry(entry, refreshToken);
+        TItem? value = factory();
+        entry.SetValue(value);
+        return value;
+    }
+
+    /// <summary>State-carrying counterpart of <see cref="CreateEntry{TItem}"/>; see that method for why it is separate.</summary>
+    private TItem? CreateEntry<TItem, TState>(object key, TState state, Func<TState, TItem> factory, CancellationToken refreshToken) {
+        using ICacheEntry entry = memoryCache.CreateEntry(key);
+        ConfigureEntry(entry, refreshToken);
+        TItem? value = factory(state);
+        entry.SetValue(value);
+        return value;
     }
 
     private static void ConfigureEntry(ICacheEntry entry, CancellationToken refreshToken) {

@@ -71,7 +71,7 @@ public sealed class MyService(IRevitTransactionMemoryCache cache)
 
 The cache is automatically reset when the document changes (`DocumentChanged`) and when the active view is switched (`ViewActivated`), so calling `GetOrCreate` again with the same key after these events recomputes the value.
 
-When the value is needed only if it is already cached, use `TryGetValue` and fall back to the state overload with a static factory to avoid a closure on the miss path:
+When the value is needed only if it is already cached, use `TryGetValue` and fall back to the state overload with a static factory so callers do not capture variables in a closure:
 
 ```csharp
 if (!cache.TryGetValue("greeting", out string? greeting))
