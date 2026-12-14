@@ -1,4 +1,4 @@
-﻿using System.Diagnostics.CodeAnalysis;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using Autodesk.Revit.ApplicationServices;
 using Autodesk.Revit.DB;
@@ -27,7 +27,7 @@ namespace Revit.TransactionMemoryCache.RevitTests;
 /// </summary>
 [SuppressMessage("Naming", "CA1707:Identifiers should not contain underscores",
     Justification = "xUnit test naming convention: MethodName_Scenario_ExpectedResult.")]
-public sealed class CachedElementCollectorRevitTests : RevitApiTest
+internal sealed class CachedElementCollectorRevitTests : RevitApiTest
 {
     private Document? _document;
     private Wall? _wall;
@@ -754,6 +754,28 @@ public sealed class CachedElementCollectorRevitTests : RevitApiTest
             var value = factory();
             _values[key] = value;
             return value;
+        }
+
+        public TItem? GetOrCreate<TItem, TState>(object key, TState state, Func<TState, TItem> factory)
+        {
+            if (_values.TryGetValue(key, out var cached))
+                return (TItem?)cached;
+
+            var value = factory(state);
+            _values[key] = value;
+            return value;
+        }
+
+        public bool TryGetValue<TItem>(object key, out TItem? value)
+        {
+            if (_values.TryGetValue(key, out var cached))
+            {
+                value = (TItem?)cached;
+                return true;
+            }
+
+            value = default;
+            return false;
         }
     }
 

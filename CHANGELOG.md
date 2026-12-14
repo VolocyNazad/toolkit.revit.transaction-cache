@@ -8,10 +8,16 @@ in `Directory.Packages.props`).
 
 ## [Unreleased]
 
+## [0.0.11] - 2026-12-15
+
+### Added
+
+- Add `IRevitTransactionMemoryCache.TryGetValue<TItem>` and the state-carrying `GetOrCreate<TItem, TState>` overload so callers can read a cached value without a factory and keep factories static without capturing closures.
+
 ### Changed
 
-- Moved package versions to central package management (`Directory.Packages.props` and `tests/Directory.Packages.props`); Revit API, sibling package, and benchmark tooling versions follow the selected build configuration.
-- Benchmarks now use the supported `Release_2025.4.60` configuration and the centrally managed `Microsoft.Extensions.DependencyInjection` version.
+- Reduce allocations and per-call overhead in `RevitTransactionMemoryCache` and `CachedElementCollector`; cache hits no longer allocate and lifecycle state is read without locking.
+- Require `VolocyNazad.Revit.Context` `$(MajorRevitVersion).0.11` (was `$(MajorRevitVersion).0.10`).
 
 ## [0.0.10] - 2026-10-15
 
