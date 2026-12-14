@@ -1,9 +1,11 @@
-﻿namespace Revit.TransactionMemoryCache.Services;
+﻿using System.Text;
+
+namespace Revit.TransactionMemoryCache.Services;
 
 /// <summary>
 /// Builds the cache key for <see cref="CachedElementCollector"/>: combines a document identity, the set of
-/// fluent-configuration fragments recorded so far, and the terminal operation name (<c>ToElements</c>/
-/// <c>ToElementIds</c>) into a single deterministic string. <c>fragments</c> is sorted (ordinal)
+/// fluent-configuration fragments recorded so far, and the terminal operation name (<c>ToElements</c>/<c>ToElementIds</c>)
+/// into a single deterministic string. <c>fragments</c> is sorted (ordinal)
 /// before joining, so the same logical query built through fluent calls in a different order produces the
 /// same key. Pure and independent of any live Revit <c>Document</c>/API, so it can be unit tested without a
 /// Revit process.
@@ -26,7 +28,52 @@ public static class CachedElementCollectorKeyBuilder
         ThrowHelper.ThrowIfNull(terminal);
         ThrowHelper.ThrowIfNull(fragments);
 
-        var sortedFragments = fragments.OrderBy(fragment => fragment, StringComparer.Ordinal);
-        return $"{Prefix}|{documentIdentity}|{string.Join("|", sortedFragments)}|{terminal}";
+        string[] sortedFragments;
+        if (fragments is string[] fragmentArray)
+        {
+            sortedFragments = new string[fragmentArray.Length];
+            Array.Copy(fragmentArray, sortedFragments, fragmentArray.Length);
+        }
+        else
+        {
+            sortedFragments = fragments.ToArray();
+        }
+
+        return BuildCore(documentIdentity, terminal, sortedFragments);
+    }
+
+    /// <summary>
+    /// Builds the key from an array owned by the caller, sorting it in place. Internal callers pass a freshly
+    /// materialized array, so no defensive copy is needed.
+    /// </summary>
+    internal static string BuildOwned(int documentIdentity, string terminal, string[] fragments)
+    {
+        ThrowHelper.ThrowIfNull(terminal);
+        ThrowHelper.ThrowIfNull(fragments);
+
+        return BuildCore(documentIdentity, terminal, fragments);
+    }
+
+    private static string BuildCore(int documentIdentity, string terminal, string[] sortedFragments)
+    {
+        if (sortedFragments.Length > 1)
+            Array.Sort(sortedFragments, StringComparer.Ordinal);
+
+        var length = Prefix.Length + terminal.Length + 32;
+        foreach (var fragment in sortedFragments)
+            length += (fragment?.Length ?? 0) + 1;
+
+        var builder = new StringBuilder(length);
+        builder.Append(Prefix).Append('|').Append(documentIdentity).Append('|');
+        for (var i = 0; i < sortedFragments.Length; i++)
+        {
+            if (i > 0)
+                builder.Append('|');
+
+            builder.Append(sortedFragments[i]);
+        }
+
+        builder.Append('|').Append(terminal);
+        return builder.ToString();
     }
 }

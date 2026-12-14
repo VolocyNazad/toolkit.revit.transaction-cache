@@ -1,0 +1,1 @@
+Add `IRevitTransactionMemoryCache.TryGetValue<TItem>` and the state-carrying `GetOrCreate<TItem, TState>` overload so callers can read a cached value without a factory and keep factories static without capturing closures.
