@@ -22,7 +22,7 @@
     <PackageVersion Include="Nice3point.Revit.Api.RevitAPI" Version="$(CentralRevitVersion)" />
     <PackageVersion Include="Nice3point.Revit.Api.RevitAPIUI" Version="$(CentralRevitVersion)" />
     <PackageVersion Include="PolySharp" Version="1.16.0" />
-    <PackageVersion Include="VolocyNazad.Revit.Context" Version="$(CentralRevitMajor).0.10" />
+    <PackageVersion Include="VolocyNazad.Revit.Context" Version="$(CentralRevitMajor).0.11" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.0" />
     <PackageVersion Include="xunit.v3" Version="4.0.1" />
   </ItemGroup>
