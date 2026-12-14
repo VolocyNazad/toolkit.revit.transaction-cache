@@ -17,9 +17,8 @@ internal sealed class RevitTransactionMemoryCache(IRevitContext revitContext, IM
     : IRevitTransactionMemoryCache, IRevitTransactionMemoryCacheInitializer, IDisposable
 {
     private readonly object _lifecycleLock = new();
-    private CancellationTokenSource? _refreshCancellationTokenSource = new();
+    private CacheState _state = new(new CancellationTokenSource());
     private bool _isInitialized;
-    private bool _isDisposed;
 
     /// <inheritdoc />
     public bool IsInitialized {
@@ -40,11 +39,12 @@ internal sealed class RevitTransactionMemoryCache(IRevitContext revitContext, IM
         if (factory is null) throw new System.ArgumentNullException(nameof(factory));
 #endif
 
-        CancellationToken refreshToken = GetRefreshToken();
+        var state = Volatile.Read(ref _state);
+        ThrowIfDisposed(state);
         if (memoryCache.TryGetValue(key, out object? cached))
             return (TItem?)cached;
 
-        return CreateEntry(key, factory, refreshToken);
+        return CreateEntry(key, factory, state.RefreshToken);
     }
 
     /// <inheritdoc />
@@ -57,11 +57,12 @@ internal sealed class RevitTransactionMemoryCache(IRevitContext revitContext, IM
         if (factory is null) throw new System.ArgumentNullException(nameof(factory));
 #endif
 
-        CancellationToken refreshToken = GetRefreshToken();
+        var cacheState = Volatile.Read(ref _state);
+        ThrowIfDisposed(cacheState);
         if (memoryCache.TryGetValue(key, out object? cached))
             return (TItem?)cached;
 
-        return CreateEntry(key, state, factory, refreshToken);
+        return CreateEntry(key, state, factory, cacheState.RefreshToken);
     }
 
     /// <inheritdoc />
@@ -72,9 +73,7 @@ internal sealed class RevitTransactionMemoryCache(IRevitContext revitContext, IM
         if (key is null) throw new System.ArgumentNullException(nameof(key));
 #endif
 
-        lock (_lifecycleLock) {
-            ThrowIfDisposed();
-        }
+        ThrowIfDisposed(Volatile.Read(ref _state));
 
         if (memoryCache.TryGetValue(key, out object? cached)) {
             value = (TItem?)cached;
@@ -85,17 +84,7 @@ internal sealed class RevitTransactionMemoryCache(IRevitContext revitContext, IM
         return false;
     }
 
-    private CancellationToken GetRefreshToken() {
-        lock (_lifecycleLock) {
-            ThrowIfDisposed();
-            return _refreshCancellationTokenSource!.Token;
-        }
-    }
-
-    /// <summary>
-    /// Creates and caches a missing entry. Kept separate from <see cref="GetOrCreate{TItem}"/> so the closure
-    /// that captures the refresh token and factory is only allocated on a cache miss, not before the hit check.
-    /// </summary>
+    /// <summary>Creates and caches a missing entry after the hit check has already run.</summary>
     private TItem? CreateEntry<TItem>(object key, Func<TItem> factory, CancellationToken refreshToken) {
         using ICacheEntry entry = memoryCache.CreateEntry(key);
         ConfigureEntry(entry, refreshToken);
@@ -121,7 +110,7 @@ internal sealed class RevitTransactionMemoryCache(IRevitContext revitContext, IM
     /// <inheritdoc />
     public void Initialize() {
         lock (_lifecycleLock) {
-            ThrowIfDisposed();
+            ThrowIfDisposed(_state);
             if (_isInitialized) return;
 
             SubscribeToRevitEvents();
@@ -143,12 +132,11 @@ internal sealed class RevitTransactionMemoryCache(IRevitContext revitContext, IM
         CancellationTokenSource? cancellationTokenSource;
 
         lock (_lifecycleLock) {
-            if (_isDisposed) return;
+            if (_state.IsDisposed) return;
 
             DeinitializeCore();
-            _isDisposed = true;
-            cancellationTokenSource = _refreshCancellationTokenSource;
-            _refreshCancellationTokenSource = null;
+            cancellationTokenSource = _state.Source;
+            Volatile.Write(ref _state, CacheState.Disposed);
         }
 
         if (cancellationTokenSource is not null) {
@@ -191,12 +179,12 @@ internal sealed class RevitTransactionMemoryCache(IRevitContext revitContext, IM
         revitContext.UIControlledApplication!.ViewActivated -= OnViewActivated;
     }
 
-    /// <summary>Throws <see cref="System.ObjectDisposedException"/> if the cache has already been disposed.</summary>
-    private void ThrowIfDisposed() {
+    /// <summary>Throws <see cref="System.ObjectDisposedException"/> if the snapshot state has been disposed.</summary>
+    private void ThrowIfDisposed(CacheState state) {
 #if NET8_0_OR_GREATER
-        ObjectDisposedException.ThrowIf(_isDisposed, this);
+        ObjectDisposedException.ThrowIf(state.IsDisposed, this);
 #else
-        if (_isDisposed) throw new ObjectDisposedException(nameof(RevitTransactionMemoryCache));
+        if (state.IsDisposed) throw new ObjectDisposedException(nameof(RevitTransactionMemoryCache));
 #endif
     }
 
@@ -208,12 +196,41 @@ internal sealed class RevitTransactionMemoryCache(IRevitContext revitContext, IM
         CancellationTokenSource cancellationTokenSource;
 
         lock (_lifecycleLock) {
-            if (_isDisposed) return;
-            cancellationTokenSource = _refreshCancellationTokenSource!;
-            _refreshCancellationTokenSource = new CancellationTokenSource();
+            var state = _state;
+            if (state.IsDisposed) return;
+
+            cancellationTokenSource = state.Source!;
+            var nextSource = new CancellationTokenSource();
+            Volatile.Write(ref _state, new CacheState(nextSource));
         }
 
         cancellationTokenSource.Cancel();
         cancellationTokenSource.Dispose();
+    }
+
+    /// <summary>
+    /// Immutable lifecycle snapshot read without locking on cache hits. The refresh token is captured when
+    /// the state is created so the hot path never touches a <see cref="CancellationTokenSource"/> that a
+    /// concurrent <see cref="Refresh"/> or <see cref="Dispose"/> may be disposing.
+    /// </summary>
+    private sealed class CacheState
+    {
+        /// <summary>State representing a disposed cache.</summary>
+        public static readonly CacheState Disposed = new(null);
+
+        /// <summary>Creates a live state with a refresh token taken from <paramref name="source"/>.</summary>
+        public CacheState(CancellationTokenSource? source) {
+            Source = source;
+            RefreshToken = source?.Token ?? CancellationToken.None;
+        }
+
+        /// <summary>The source whose cancellation invalidates entries created in this state.</summary>
+        public CancellationTokenSource? Source { get; }
+
+        /// <summary>The token linked to entries created in this state.</summary>
+        public CancellationToken RefreshToken { get; }
+
+        /// <summary>Whether the cache has been disposed.</summary>
+        public bool IsDisposed => Source is null;
     }
 }

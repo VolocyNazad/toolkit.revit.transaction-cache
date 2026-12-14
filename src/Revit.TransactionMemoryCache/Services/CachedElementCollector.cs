@@ -78,8 +78,10 @@ public sealed class CachedElementCollector
 {
     private readonly Document _document;
     private readonly IRevitTransactionMemoryCache _cache;
-    private readonly string[] _keyFragments;
-    private readonly Action<FilteredElementCollector>[] _steps;
+    private readonly StepNode? _lastStep;
+    private readonly int _stepCount;
+    private string? _toElementsKey;
+    private string? _toElementIdsKey;
     private readonly bool _hasClassFilter;
     private readonly bool _hasNotClassFilter;
     private readonly bool _hasCategoryFilter;
@@ -90,15 +92,15 @@ public sealed class CachedElementCollector
     private readonly bool _hasSpaceFilter;
 
     internal CachedElementCollector(Document document, IRevitTransactionMemoryCache cache)
-        : this(document, cache, [], [], false, false, false, false, false, false, false, false)
+        : this(document, cache, null, 0, false, false, false, false, false, false, false, false)
     {
     }
 
     private CachedElementCollector(
         Document document,
         IRevitTransactionMemoryCache cache,
-        string[] keyFragments,
-        Action<FilteredElementCollector>[] steps,
+        StepNode? lastStep,
+        int stepCount,
         bool hasClassFilter,
         bool hasNotClassFilter,
         bool hasCategoryFilter,
@@ -110,8 +112,8 @@ public sealed class CachedElementCollector
     {
         _document = document;
         _cache = cache;
-        _keyFragments = keyFragments;
-        _steps = steps;
+        _lastStep = lastStep;
+        _stepCount = stepCount;
         _hasClassFilter = hasClassFilter;
         _hasNotClassFilter = hasNotClassFilter;
         _hasCategoryFilter = hasCategoryFilter;
@@ -732,17 +734,23 @@ public sealed class CachedElementCollector
     /// Equivalent to <see cref="Autodesk.Revit.DB.FilteredElementCollector.ToElements()"/>. On a cache hit, returns the same
     /// shared list every caller with an equivalent chain gets - see the type-level remarks about mutation.
     /// </summary>
-    public IReadOnlyList<Element> ToElements() =>
-        _cache.GetOrCreate<IReadOnlyList<Element>, CachedElementCollector>(
-            BuildKey(nameof(ToElements)), this, static collector => collector.CreateElements())!;
+    public IReadOnlyList<Element> ToElements()
+    {
+        var key = _toElementsKey ??= BuildKey(nameof(ToElements));
+        return _cache.GetOrCreate<IReadOnlyList<Element>, CachedElementCollector>(
+            key, this, static collector => collector.CreateElements())!;
+    }
 
     /// <summary>
     /// Equivalent to <see cref="Autodesk.Revit.DB.FilteredElementCollector.ToElementIds()"/>. On a cache hit, returns the same
     /// shared list every caller with an equivalent chain gets - see the type-level remarks about mutation.
     /// </summary>
-    public IReadOnlyList<ElementId> ToElementIds() =>
-        _cache.GetOrCreate<IReadOnlyList<ElementId>, CachedElementCollector>(
-            BuildKey(nameof(ToElementIds)), this, static collector => collector.CreateElementIds())!;
+    public IReadOnlyList<ElementId> ToElementIds()
+    {
+        var key = _toElementIdsKey ??= BuildKey(nameof(ToElementIds));
+        return _cache.GetOrCreate<IReadOnlyList<ElementId>, CachedElementCollector>(
+            key, this, static collector => collector.CreateElementIds())!;
+    }
 
     private IReadOnlyList<Element> CreateElements()
     {
@@ -761,9 +769,15 @@ public sealed class CachedElementCollector
     private FilteredElementCollector CreateCollector()
     {
         var collector = new FilteredElementCollector(_document);
-        foreach (var step in _steps)
+        if (_lastStep is not null)
         {
-            step(collector);
+            var steps = new Action<FilteredElementCollector>[_stepCount];
+            var index = _stepCount - 1;
+            for (var node = _lastStep; node is not null; node = node.Previous)
+                steps[index--] = node.Step;
+
+            foreach (var step in steps)
+                step(collector);
         }
 
         return collector;
@@ -783,8 +797,8 @@ public sealed class CachedElementCollector
         new(
             _document,
             _cache,
-            [.. _keyFragments, keyFragment],
-            [.. _steps, step],
+            new StepNode(_lastStep, keyFragment, step),
+            _stepCount + 1,
             _hasClassFilter || hasClassFilter,
             _hasNotClassFilter || hasNotClassFilter,
             _hasCategoryFilter || hasCategoryFilter,
@@ -802,6 +816,26 @@ public sealed class CachedElementCollector
     private static long GetIdValue(ElementId id) => id.IntegerValue;
 #endif
 
-    private string BuildKey(string terminal) =>
-        CachedElementCollectorKeyBuilder.Build(RuntimeHelpers.GetHashCode(_document), terminal, _keyFragments);
+    private string BuildKey(string terminal)
+    {
+        var fragments = new string[_stepCount];
+        var index = _stepCount - 1;
+        for (var node = _lastStep; node is not null; node = node.Previous)
+            fragments[index--] = node.KeyFragment;
+
+        return CachedElementCollectorKeyBuilder.BuildOwned(RuntimeHelpers.GetHashCode(_document), terminal, fragments);
+    }
+
+    /// <summary>A single deferred fluent step and its cache-key fragment; forms a persistent chain.</summary>
+    private sealed class StepNode(StepNode? previous, string keyFragment, Action<FilteredElementCollector> step)
+    {
+        /// <summary>The previous step in the chain.</summary>
+        public StepNode? Previous { get; } = previous;
+
+        /// <summary>The cache-key fragment recorded for this step.</summary>
+        public string KeyFragment { get; } = keyFragment;
+
+        /// <summary>The deferred collector action.</summary>
+        public Action<FilteredElementCollector> Step { get; } = step;
+    }
 }

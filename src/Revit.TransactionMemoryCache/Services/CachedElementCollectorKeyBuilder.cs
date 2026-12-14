@@ -39,6 +39,23 @@ public static class CachedElementCollectorKeyBuilder
             sortedFragments = fragments.ToArray();
         }
 
+        return BuildCore(documentIdentity, terminal, sortedFragments);
+    }
+
+    /// <summary>
+    /// Builds the key from an array owned by the caller, sorting it in place. Internal callers pass a freshly
+    /// materialized array, so no defensive copy is needed.
+    /// </summary>
+    internal static string BuildOwned(int documentIdentity, string terminal, string[] fragments)
+    {
+        ThrowHelper.ThrowIfNull(terminal);
+        ThrowHelper.ThrowIfNull(fragments);
+
+        return BuildCore(documentIdentity, terminal, fragments);
+    }
+
+    private static string BuildCore(int documentIdentity, string terminal, string[] sortedFragments)
+    {
         if (sortedFragments.Length > 1)
             Array.Sort(sortedFragments, StringComparer.Ordinal);
 
