@@ -11,6 +11,7 @@ Revit.TransactionMemoryCache — a memoization service for expensive Revit API c
 ## Features
 
 - `IRevitTransactionMemoryCache` — `GetOrCreate<TItem>(object key, Func<TItem> factory)`: returns the cached value for a key, or computes it via `factory` and caches it.
+- `IRevitTransactionMemoryCache` — `GetOrCreate<TItem, TState>(object key, TState state, Func<TState, TItem> factory)`: the state-carrying variant, so the factory can be a static lambda without capturing a closure; and `TryGetValue<TItem>(object key, out TItem? value)`: reads a cached value without invoking or allocating a factory.
 - `IRevitTransactionMemoryCacheInitializer` — `Initialize()`/`Deinitialize()`: subscribes/unsubscribes the cache to the `DocumentChanged` and `ViewActivated` events, automatically clearing all cached values when they fire.
 - `RevitTransactionMemoryCache` — the single implementation of both interfaces on top of `IMemoryCache` and [`IRevitContext`](https://github.com/VolocyNazad/toolkit.revit.context).
 - One-line DI registration via `AddTransactionMemoryCache()`.
@@ -69,6 +70,18 @@ public sealed class MyService(IRevitTransactionMemoryCache cache)
 ```
 
 The cache is automatically reset when the document changes (`DocumentChanged`) and when the active view is switched (`ViewActivated`), so calling `GetOrCreate` again with the same key after these events recomputes the value.
+
+When the value is needed only if it is already cached, use `TryGetValue` and fall back to the state overload with a static factory to avoid a closure on the miss path:
+
+```csharp
+if (!cache.TryGetValue("greeting", out string? greeting))
+{
+    greeting = cache.GetOrCreate<string, string>(
+        "greeting", "Hello", static state => state)!;
+}
+```
+
+The state is only passed to the factory on a miss: it is not stored in the cache and does not take part in key comparison, so every input that affects the result must still be part of the key. Use a tuple or a `readonly record struct` to pass several values as one state.
 
 ## CachedElementCollector
 

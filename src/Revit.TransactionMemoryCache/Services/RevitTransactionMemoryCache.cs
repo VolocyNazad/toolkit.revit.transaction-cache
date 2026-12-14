@@ -40,17 +40,67 @@ internal sealed class RevitTransactionMemoryCache(IRevitContext revitContext, IM
         if (factory is null) throw new System.ArgumentNullException(nameof(factory));
 #endif
 
-        CancellationToken refreshToken;
-        lock (_lifecycleLock) {
-            ThrowIfDisposed();
-            refreshToken = _refreshCancellationTokenSource!.Token;
-        }
+        CancellationToken refreshToken = GetRefreshToken();
+        if (memoryCache.TryGetValue(key, out object? cached))
+            return (TItem?)cached;
 
         return memoryCache.GetOrCreate(key, entry => {
-            entry.AddExpirationToken(new CancellationChangeToken(refreshToken));
-            entry.SlidingExpiration = TimeSpan.FromMinutes(10);
+            ConfigureEntry(entry, refreshToken);
             return factory();
         });
+    }
+
+    /// <inheritdoc />
+    public TItem? GetOrCreate<TItem, TState>(object key, TState state, Func<TState, TItem> factory) {
+#if NET8_0_OR_GREATER
+        ThrowHelper.ThrowIfNull(key);
+        ThrowHelper.ThrowIfNull(factory);
+#else
+        if (key is null) throw new System.ArgumentNullException(nameof(key));
+        if (factory is null) throw new System.ArgumentNullException(nameof(factory));
+#endif
+
+        CancellationToken refreshToken = GetRefreshToken();
+        if (memoryCache.TryGetValue(key, out object? cached))
+            return (TItem?)cached;
+
+        return memoryCache.GetOrCreate(key, entry => {
+            ConfigureEntry(entry, refreshToken);
+            return factory(state);
+        });
+    }
+
+    /// <inheritdoc />
+    public bool TryGetValue<TItem>(object key, out TItem? value) {
+#if NET8_0_OR_GREATER
+        ThrowHelper.ThrowIfNull(key);
+#else
+        if (key is null) throw new System.ArgumentNullException(nameof(key));
+#endif
+
+        lock (_lifecycleLock) {
+            ThrowIfDisposed();
+        }
+
+        if (memoryCache.TryGetValue(key, out object? cached)) {
+            value = (TItem?)cached;
+            return true;
+        }
+
+        value = default;
+        return false;
+    }
+
+    private CancellationToken GetRefreshToken() {
+        lock (_lifecycleLock) {
+            ThrowIfDisposed();
+            return _refreshCancellationTokenSource!.Token;
+        }
+    }
+
+    private static void ConfigureEntry(ICacheEntry entry, CancellationToken refreshToken) {
+        entry.AddExpirationToken(new CancellationChangeToken(refreshToken));
+        entry.SlidingExpiration = TimeSpan.FromMinutes(10);
     }
 
     /// <inheritdoc />

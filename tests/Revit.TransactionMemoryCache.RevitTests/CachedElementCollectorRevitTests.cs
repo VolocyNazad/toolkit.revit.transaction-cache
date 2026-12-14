@@ -755,6 +755,28 @@ internal sealed class CachedElementCollectorRevitTests : RevitApiTest
             _values[key] = value;
             return value;
         }
+
+        public TItem? GetOrCreate<TItem, TState>(object key, TState state, Func<TState, TItem> factory)
+        {
+            if (_values.TryGetValue(key, out var cached))
+                return (TItem?)cached;
+
+            var value = factory(state);
+            _values[key] = value;
+            return value;
+        }
+
+        public bool TryGetValue<TItem>(object key, out TItem? value)
+        {
+            if (_values.TryGetValue(key, out var cached))
+            {
+                value = (TItem?)cached;
+                return true;
+            }
+
+            value = default;
+            return false;
+        }
     }
 
     private sealed class TestInitializer(bool isInitialized) : IRevitTransactionMemoryCacheInitializer
