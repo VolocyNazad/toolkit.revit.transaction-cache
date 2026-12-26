@@ -8,6 +8,11 @@ in `Directory.Packages.props`).
 
 ## [Unreleased]
 
+### Changed
+
+- Require `VolocyNazad.Revit.Context` `$(MajorRevitVersion).0.12` (was `$(MajorRevitVersion).0.11`); the cache subscribes to the view activation event through `IRevitUiContext`.
+- Updated `Microsoft.Extensions.Caching.Memory`, `Microsoft.Extensions.DependencyInjection` and `Microsoft.Extensions.DependencyInjection.Abstractions` to version 11.0.1.
+
 ## [0.0.11] - 2026-12-15
 
 ### Added
