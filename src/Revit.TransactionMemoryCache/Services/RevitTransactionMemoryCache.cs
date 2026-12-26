@@ -13,7 +13,7 @@ namespace Revit.TransactionMemoryCache.Services;
 /// Wraps an <see cref="IMemoryCache"/> and invalidates every cached entry by cancelling a shared
 /// <see cref="CancellationTokenSource"/> whenever the active Revit document changes or the active view is switched.
 /// </summary>
-internal sealed class RevitTransactionMemoryCache(IRevitContext revitContext, IMemoryCache memoryCache)
+internal sealed class RevitTransactionMemoryCache(IRevitUiContext revitContext, IMemoryCache memoryCache)
     : IRevitTransactionMemoryCache, IRevitTransactionMemoryCacheInitializer, IDisposable
 {
     private readonly object _lifecycleLock = new();
