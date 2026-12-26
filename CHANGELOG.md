@@ -8,6 +8,8 @@ in `Directory.Packages.props`).
 
 ## [Unreleased]
 
+## [0.0.13] - 2026-12-26
+
 ### Changed
 
 - Require `VolocyNazad.Revit.Context` `$(MajorRevitVersion).0.13` (was `$(MajorRevitVersion).0.12`).
