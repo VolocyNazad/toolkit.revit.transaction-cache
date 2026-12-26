@@ -8,6 +8,16 @@ in `Directory.Packages.props`).
 
 ## [Unreleased]
 
+## [0.0.13] - 2026-12-26
+
+### Changed
+
+- Require `VolocyNazad.Revit.Context` `$(MajorRevitVersion).0.13` (was `$(MajorRevitVersion).0.12`).
+
+### Fixed
+
+- Fix the ambiguous XML documentation reference to `CallerArgumentExpressionAttribute` that failed the release build on .NET 8.
+
 ## [0.0.12] - 2026-12-26
 
 ### Changed
