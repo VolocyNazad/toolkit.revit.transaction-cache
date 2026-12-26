@@ -21,7 +21,7 @@ public static class Registrator
         /// via <see cref="MemoryCacheServiceCollectionExtensions.AddMemoryCache(IServiceCollection)"/>) as a singleton,
         /// exposing it as both <see cref="IRevitTransactionMemoryCache"/> and <see cref="IRevitTransactionMemoryCacheInitializer"/>,
         /// plus <see cref="ICachedElementCollectorFactory"/> for building <see cref="CachedElementCollector"/> instances.
-        /// Requires <c>IRevitContext</c> to also be registered (e.g. via <c>AddRevitContext()</c>).
+        /// Requires <c>IRevitUiContext</c> to also be registered (e.g. via <c>AddRevitContext()</c>).
         /// </summary>
         /// <returns>The same <see cref="IServiceCollection"/> instance for chaining.</returns>
         public IServiceCollection AddTransactionMemoryCache() => services
