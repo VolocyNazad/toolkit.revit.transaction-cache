@@ -5,7 +5,7 @@ namespace Revit.TransactionMemoryCache.Services;
 /// net48-era target frameworks this library also builds for (pre-~2022 Revit versions) - PolySharp can't help
 /// here, since it can't add members to an external, already-shipped BCL type it doesn't own. Behaves the same:
 /// throws <c>System.ArgumentNullException</c> with the checked expression's text as the parameter name, via
-/// <see cref="System.Runtime.CompilerServices.CallerArgumentExpressionAttribute"/> (a compiler-recognized
+/// <c>System.Runtime.CompilerServices.CallerArgumentExpressionAttribute</c> (a compiler-recognized
 /// attribute, which PolySharp *does* polyfill on older target frameworks).
 /// </summary>
 internal static class ThrowHelper
