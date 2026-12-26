@@ -21,7 +21,7 @@ public interface IRevitTransactionMemoryCacheInitializer
 
     /// <summary>
     /// Subscribes to Revit lifecycle events (document changes, view activation) so the cache is invalidated
-    /// automatically. Requires the underlying <c>IRevitContext</c> to already be initialized. Safe to call multiple times.
+    /// automatically. Requires the underlying <c>IRevitUiContext</c> to already be initialized. Safe to call multiple times.
     /// </summary>
     void Initialize();
 }
